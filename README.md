@@ -2,8 +2,29 @@
 
 A Retrieval-Augmented Generation (RAG) assistant that answers questions about **RBI regulations for Non-Banking Financial Companies (NBFCs)**. It retrieves the most relevant passages from the RBI Master Direction using FAISS vector search and uses Google Gemini to draft an answer grounded in those passages, with source excerpts and page numbers shown next to every answer.
 
+[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://rbi-nbfc-regulatory-assistant.streamlit.app/)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)
 ![Stack](https://img.shields.io/badge/stack-LangChain%20%7C%20FAISS%20%7C%20Gemini%20%7C%20Streamlit-informational.svg)
+
+---
+
+## Live Demo
+
+[![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://rbi-nbfc-regulatory-assistant.streamlit.app/)
+
+**[Open the deployed RBI NBFC Regulatory Assistant](https://rbi-nbfc-regulatory-assistant.streamlit.app/)**
+
+| | |
+|---|---|
+| Deployment | Streamlit Community Cloud |
+| Production branch | `main` |
+| Entry point | `streamlit_app.py` |
+| Knowledge source | RBI NBFC Master Direction |
+| Indexed content | 330 PDF pages, 858 chunks |
+| Embeddings | 3,072-dimensional (`gemini-embedding-001`) |
+| Retrieval | Top-K = 4 (adjustable in the sidebar) |
+
+The API key is stored only in Streamlit Secrets and is never part of this repository. Apps on the free Community Cloud tier go to sleep when idle, so the first load after a quiet period can take a moment.
 
 ---
 
@@ -31,7 +52,27 @@ NBFC regulation is spread across long, dense documents. The RBI Master Direction
 - **Updatability**: when the document changes, you re-index the PDF; no model retraining is needed.
 - **Cost and size**: only a handful of relevant chunks are sent to the LLM, not the full 330 pages.
 
-## Architecture
+## RAG Architecture
+
+[![RAG architecture: online question-answering flow and offline document ingestion](docs/rag_architecture_preview.png)](docs/rag_architecture_preview.png)
+
+*Click the image for full size. It is rendered from the interactive page below.*
+
+### Interactive Architecture
+
+[View the full interactive RAG architecture](docs/rag_architecture.html) (five tabs: end-to-end flow, document ingestion, query-time retrieval, component map, deployment and evaluation).
+GitHub shows `.html` files as source, so to see it rendered either [open it through htmlpreview](https://htmlpreview.github.io/?https://github.com/Prudhvisunku14/Financial-Regulatory-Intelligence-Assistant-using-RAG/blob/main/docs/rag_architecture.html) or download the file and open it in a browser.
+
+[Launch the deployed application](https://rbi-nbfc-regulatory-assistant.streamlit.app/)
+
+### Pipeline at a glance
+
+RBI PDF → 330 pages → 858 chunks → Gemini embeddings (3072-d) → FAISS → query embedding → L2 Top-4 retrieval → grounded LangChain prompt → Gemini → answer + source excerpts
+
+FAISS uses **L2 (squared Euclidean) distance** in the current implementation: a lower distance means a closer chunk. The index is built once offline; a question only creates one new query embedding and searches the existing index.
+
+<details>
+<summary>Text version of the diagram (Mermaid)</summary>
 
 ```mermaid
 flowchart LR
@@ -51,6 +92,8 @@ flowchart LR
         Search -. "excerpts + page numbers" .-> UI
     end
 ```
+
+</details>
 
 ## RAG pipeline
 
@@ -145,6 +188,8 @@ API keys are never displayed. `GOOGLE_API_KEY` is read from `.env` locally or fr
 ├── tests/
 ├── examples/                        # CLI / API demos
 └── docs/                            # Extended documentation
+    ├── rag_architecture.html        # Interactive architecture page (standalone)
+    └── rag_architecture_preview.png # Static preview used in this README
 ```
 
 ## Local installation

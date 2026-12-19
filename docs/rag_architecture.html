@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAG Architecture · Financial Regulatory Intelligence Assistant</title>
+<meta name="description" content="Architecture of the deployed RBI NBFC Regulatory Assistant: LangChain, FAISS, Gemini and Streamlit.">
+<style>
+  :root {
+    --bg: #f3f7fc; --ink: #14274e; --muted: #50627f; --line: #d6e0ee; --card: #ffffff;
+    --blue-bg: #e8f1fd;   --blue-bd: #b8d1f3;   --blue-fg: #1f5aa6;
+    --green-bg: #e7f6ee;  --green-bd: #b6e0c8;  --green-fg: #1b7a4e;
+    --purple-bg: #f0ebfc; --purple-bd: #cdbff0; --purple-fg: #5b3fb0;
+    --amber-bg: #fff4de;  --amber-bd: #f0d79b;  --amber-fg: #9a6410;
+    --shadow: 0 1px 2px rgba(20, 39, 78, .06), 0 4px 14px rgba(20, 39, 78, .05);
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 28px 20px 48px; }
+  h1, h2, h3, h4 { margin: 0; line-height: 1.25; }
+  p { margin: 0 0 .6em; }
+  a { color: var(--blue-fg); }
+  code { font: .88em ui-monospace, SFMono-Regular, Consolas, Menlo, monospace; background: #eef3fa;
+         border: 1px solid var(--line); border-radius: 5px; padding: .05em .35em; }
+  :focus-visible { outline: 3px solid #2f6fc4; outline-offset: 2px; border-radius: 6px; }
+
+  /* ---------- Header ---------- */
+  .hero { background: var(--card); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow);
+          padding: 26px 28px; }
+  .eyebrow { font-size: .75rem; letter-spacing: .1em; text-transform: uppercase; color: var(--blue-fg); font-weight: 700; }
+  .hero h1 { font-size: 1.9rem; margin: .3rem 0 .35rem; letter-spacing: -.01em; }
+  .hero h1 span { display: block; color: var(--blue-fg); }
+  .subtitle { color: var(--muted); margin: 0 0 1rem; }
+  .hero-top { display: flex; gap: 20px; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
+  .live { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+  .live-label { font-size: .72rem; letter-spacing: .1em; font-weight: 700; color: var(--green-fg); display: flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #25a46a; box-shadow: 0 0 0 3px #d4f0e2; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; font: inherit; font-weight: 650; cursor: pointer;
+         text-decoration: none; border-radius: 10px; padding: 9px 16px; border: 1px solid transparent; }
+  .btn-primary { background: #1f5aa6; color: #fff; }
+  .btn-primary:hover { background: #184b8b; }
+  .btn-ghost { background: #fff; color: var(--ink); border-color: var(--line); }
+  .btn-ghost:hover { background: #f3f7fc; }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .pill { display: inline-flex; align-items: baseline; gap: 6px; background: #f6f9fd; border: 1px solid var(--line);
+          border-radius: 999px; padding: 5px 13px; font-size: .84rem; color: var(--muted); }
+  .pill b { color: var(--ink); font-size: .95rem; }
+
+  /* ---------- Tabs ---------- */
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 22px 0 14px; padding: 6px; background: #e9f0f9;
+          border-radius: 14px; border: 1px solid var(--line); }
+  .tab { flex: 1 1 auto; font: inherit; font-weight: 600; color: var(--muted); background: transparent; border: 0;
+         border-radius: 10px; padding: 10px 14px; cursor: pointer; text-align: center; }
+  .tab:hover { background: #f6f9fd; color: var(--ink); }
+  .tab[aria-selected="true"] { background: #fff; color: var(--ink); box-shadow: var(--shadow); }
+  .tab .n { color: var(--blue-fg); margin-right: 4px; }
+  .panel[hidden] { display: none; }
+  .panel > h2 { font-size: 1.25rem; margin: 6px 0 4px; }
+  .lead { color: var(--muted); margin-bottom: 16px; max-width: 78ch; }
+
+  /* ---------- Generic cards & colours ---------- */
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 18px; }
+  .card h3 { font-size: 1rem; margin-bottom: 6px; }
+  .card h4 { font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+  .card ul { margin: 0; padding-left: 1.1em; } .card li { margin: .15em 0; }
+  .tag { display: inline-block; font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; font-weight: 700;
+         border-radius: 6px; padding: 2px 8px; margin-bottom: 6px; border: 1px solid; }
+  .c-blue   { background: var(--blue-bg);   border-color: var(--blue-bd);   } .c-blue .tag   { color: var(--blue-fg);   border-color: var(--blue-bd);   background: #fff; }
+  .c-green  { background: var(--green-bg);  border-color: var(--green-bd);  } .c-green .tag  { color: var(--green-fg);  border-color: var(--green-bd);  background: #fff; }
+  .c-purple { background: var(--purple-bg); border-color: var(--purple-bd); } .c-purple .tag { color: var(--purple-fg); border-color: var(--purple-bd); background: #fff; }
+  .c-amber  { background: var(--amber-bg);  border-color: var(--amber-bd);  } .c-amber .tag  { color: var(--amber-fg);  border-color: var(--amber-bd);  background: #fff; }
+  .node { border: 1px solid; border-radius: var(--radius); padding: 12px 16px; box-shadow: var(--shadow); }
+  .node h3 { font-size: 1rem; margin: 0 0 2px; }
+  .node p { margin: 0; font-size: .86rem; color: var(--muted); }
+  .node p b { color: var(--ink); }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 0 0 16px; padding: 0; list-style: none; font-size: .82rem; color: var(--muted); }
+  .legend li { display: flex; align-items: center; gap: 6px; }
+  .sw { width: 16px; height: 16px; border-radius: 5px; border: 2px solid; }
+  .sw.blue { background: #cfe2fb; border-color: #7fa9e0; } .sw.purple { background: #e0d6fa; border-color: #a58ce0; }
+  .sw.green { background: #cdebdb; border-color: #6fc096; } .sw.amber { background: #fde7b5; border-color: #e2b85a; }
+
+  .arrow { color: #7d92b4; flex: none; }
+  .arrow svg { display: block; width: 100%; height: 100%; }
+
+  /* ---------- 01 End-to-end flow ---------- */
+  .flow { list-style: none; margin: 0; padding: 18px; background: var(--card); border: 1px solid var(--line);
+          border-radius: 18px; box-shadow: var(--shadow); }
+  .flow .row, .flow .gap { display: grid; grid-template-columns: minmax(0, 1.05fr) 64px minmax(0, 1fr); align-items: center; }
+  .flow .gap .arrow { grid-column: 1; justify-self: center; width: 22px; height: 28px; }
+  .flow .link { display: flex; justify-content: center; }
+  .flow .link .arrow { width: 44px; height: 22px; transform: rotate(180deg); } /* points left, into FAISS */
+  .flow .note { font-size: .86rem; color: var(--muted); padding-left: 4px; }
+  .flow .note b { color: var(--ink); }
+  .flow .kb { margin: 0; }
+  .stage-n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #fff;
+             border: 1px solid currentColor; font-size: .72rem; font-weight: 700; margin-right: 8px; }
+  .node.c-blue { color: var(--blue-fg); } .node.c-green { color: var(--green-fg); }
+  .node.c-purple { color: var(--purple-fg); } .node.c-amber { color: var(--amber-fg); }
+  .node h3, .node p { color: inherit; } .node h3 { color: var(--ink); } .node p { color: var(--muted); }
+  .node h3 { display: flex; align-items: center; }
+
+  /* ---------- 02/03 pipelines reuse .flow ---------- */
+  .banner { display: inline-flex; align-items: center; gap: 8px; font-size: .74rem; font-weight: 700; letter-spacing: .1em;
+            text-transform: uppercase; border-radius: 999px; padding: 5px 14px; margin-bottom: 12px; border: 1px solid; }
+  .banner.offline { color: var(--green-fg); background: var(--green-bg); border-color: var(--green-bd); }
+  .banner.online  { color: var(--blue-fg);  background: var(--blue-bg);  border-color: var(--blue-bd); }
+  .callout { border-left: 4px solid; border-radius: 10px; padding: 12px 16px; margin: 14px 0; background: #fff; border-color: var(--line);
+             border-left-color: currentColor; box-shadow: var(--shadow); }
+  .callout.green { color: var(--green-fg); } .callout.blue { color: var(--blue-fg); } .callout.amber { color: var(--amber-fg); }
+  .callout > * { color: var(--ink); } .callout h3 { font-size: .95rem; margin-bottom: 3px; }
+  .callout p:last-child { margin-bottom: 0; }
+
+  .steps { counter-reset: s; list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .steps li { counter-increment: s; display: flex; gap: 12px; align-items: flex-start; background: #fff; border: 1px solid var(--line);
+              border-radius: 12px; padding: 10px 14px; }
+  .steps li::before { content: counter(s); flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--blue-bg);
+                      color: var(--blue-fg); border: 1px solid var(--blue-bd); display: grid; place-items: center; font-weight: 700; font-size: .85rem; }
+  .question { background: #fff; border: 1px dashed var(--blue-bd); border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; color: var(--blue-fg); font-weight: 600; }
+  .question span { color: var(--muted); font-weight: 500; font-size: .85rem; display: block; }
+
+  /* ---------- 04 components / 05 ---------- */
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .comp { border-top: 4px solid; }
+  .comp.c-blue { border-top-color: var(--blue-bd); } .comp.c-green { border-top-color: var(--green-bd); }
+  .comp.c-purple { border-top-color: var(--purple-bd); } .comp.c-amber { border-top-color: var(--amber-bd); }
+  .comp.c-blue, .comp.c-green, .comp.c-purple, .comp.c-amber { background: #fff; border-color: var(--line); }
+  .kv { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: .88rem; }
+  .kv dt { color: var(--muted); } .kv dd { margin: 0; }
+  footer { margin-top: 26px; color: var(--muted); font-size: .82rem; }
+
+  /* ---------- Responsive ---------- */
+  @media (max-width: 860px) {
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 680px) {
+    .wrap { padding: 16px 12px 36px; } .hero { padding: 18px; } .hero h1 { font-size: 1.5rem; }
+    .grid, .grid.two { grid-template-columns: 1fr; }
+    .flow { padding: 12px; }
+    .flow .row, .flow .gap { grid-template-columns: 1fr; }
+    .flow .gap .arrow { height: 22px; }
+    .flow .note { padding: 6px 2px 2px; }
+    .flow .link { height: 44px; align-items: center; }
+    .flow .link .arrow { transform: rotate(-90deg); } /* points up, into FAISS */
+    .tab { flex: 1 1 45%; }
+  }
+
+  /* ---------- Print: all panels, no controls ---------- */
+  @media print {
+    body { background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; font-size: 12px; }
+    .tabs, .actions, .btn { display: none !important; }
+    .panel[hidden] { display: block !important; }
+    .panel { break-before: page; }
+    .panel:first-of-type { break-before: auto; }
+    .card, .node, .steps li, .callout { break-inside: avoid; box-shadow: none; }
+    .hero, .flow { box-shadow: none; }
+    a { color: inherit; text-decoration: none; }
+  }
+
+  /* ---------- Preview mode (used to render docs/rag_architecture_preview.png) ---------- */
+  body.preview .tabs, body.preview .actions, body.preview footer, body.preview .btn, body.preview .live { display: none !important; }
+  body.preview #panel-flow[hidden], body.preview #panel-ingest[hidden] { display: block !important; }
+  body.preview .panel { margin-top: 22px; }
+  body.preview { font-size: 16px; }
+  body.preview .lead, body.preview #panel-ingest .grid { display: none; }
+  body.preview .hero { box-shadow: none; }
+  body.preview .panel > h2 { margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<!-- Shared arrow symbols -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="arrow-down" viewBox="0 0 22 28"><path d="M11 1v20M4 15l7 8 7-8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="arrow-right" viewBox="0 0 22 22"><path d="M1 11h18M12 4l8 7-8 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="arrow-long" viewBox="0 0 44 22"><path d="M1 11h40M33 4l8 7-8 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<div class="wrap">
+  <header class="hero" aria-labelledby="page-title">
+    <div class="hero-top">
+      <div>
+        <div class="eyebrow">Architecture report</div>
+        <h1 id="page-title">Financial Regulatory Intelligence Assistant <span>RAG Architecture</span></h1>
+        <p class="subtitle">Deployed RBI NBFC Regulatory Assistant · LangChain · FAISS · Gemini · Streamlit</p>
+      </div>
+      <div class="live">
+        <div class="live-label"><span class="dot" aria-hidden="true"></span> LIVE APPLICATION</div>
+        <a class="btn btn-primary" href="https://rbi-nbfc-regulatory-assistant.streamlit.app/" target="_blank" rel="noopener noreferrer"
+           aria-label="Open the live Streamlit application in a new tab">Open the live app <span aria-hidden="true">↗</span></a>
+      </div>
+    </div>
+    <ul class="pills" aria-label="Key facts">
+      <li class="pill"><b>330</b> PDF Pages</li>
+      <li class="pill"><b>858</b> Chunks</li>
+      <li class="pill"><b>1000</b> Character Chunk Size</li>
+      <li class="pill"><b>200</b> Character Overlap</li>
+      <li class="pill"><b>3072-d</b> Embeddings</li>
+      <li class="pill"><b>Top-K = 4</b></li>
+      <li class="pill"><b>FAISS</b> L2</li>
+      <li class="pill"><b>Gemini</b></li>
+      <li class="pill"><b>LangChain</b></li>
+      <li class="pill"><b>Streamlit</b> Cloud</li>
+    </ul>
+  </header>
+
+  <div class="tabs" role="tablist" aria-label="Architecture sections">
+    <button class="tab" role="tab" id="tab-flow"   aria-controls="panel-flow"   aria-selected="true"><span class="n">01</span>End-to-End RAG</button>
+    <button class="tab" role="tab" id="tab-ingest" aria-controls="panel-ingest" aria-selected="false" tabindex="-1"><span class="n">02</span>Document Ingestion</button>
+    <button class="tab" role="tab" id="tab-query"  aria-controls="panel-query"  aria-selected="false" tabindex="-1"><span class="n">03</span>Query-Time Retrieval</button>
+    <button class="tab" role="tab" id="tab-comp"   aria-controls="panel-comp"   aria-selected="false" tabindex="-1"><span class="n">04</span>Components</button>
+    <button class="tab" role="tab" id="tab-deploy" aria-controls="panel-deploy" aria-selected="false" tabindex="-1"><span class="n">05</span>Deployment &amp; Evaluation</button>
+  </div>
+
+  <!-- ================= 01 END-TO-END ================= -->
+  <section class="panel" id="panel-flow" role="tabpanel" aria-labelledby="tab-flow">
+    <h2>End-to-end RAG flow</h2>
+    <p class="lead">What happens between a user's question and a grounded answer. The knowledge base feeding FAISS is built once, offline (see tab 02) and only <em>read</em> at question time.</p>
+    <ul class="legend" aria-label="Colour legend">
+      <li><span class="sw blue"></span>Input</li><li><span class="sw purple"></span>Embedding / retrieval</li>
+      <li><span class="sw green"></span>Knowledge base &amp; output</li><li><span class="sw amber"></span>Prompt / generation</li>
+    </ul>
+    <ol class="flow" aria-label="End-to-end RAG pipeline, top to bottom">
+      <li class="row"><div class="node c-blue"><h3><span class="stage-n">1</span>User</h3><p>Asks a question about NBFC regulation</p></div><div></div><div class="note">Browser session on the deployed app.</div></li>
+      <li class="gap" aria-hidden="true"><span class="arrow"><svg><use href="#arrow-down"/></svg></span></li>
+      <li class="row"><div class="node c-blue"><h3><span class="stage-n">2</span>Streamlit Web Interface</h3><p><code>streamlit_app.py</code> · chat input, sample questions, Top-K slider</p></div><div></div><div class="note">Hosted on <b>Streamlit Community Cloud</b>, branch <code>main</code>.</div></li>
+      <li class="gap" aria-hidden="true"><span class="arrow"><svg><use href="#arrow-down"/></svg></span></li>
+      <li class="row"><div class="node c-blue"><h3><span class="stage-n">3</span>User Question</h3><p>Plain-text query</p></div><div></div><div class="note">Passed to the cached LangChain <code>RetrievalQA</code> chain.</div></li>
+      <li class="gap" aria-hidden="true"><span class="arrow"><svg><use href="#arrow-down"/></svg></span></li>
+      <li class="row"><div class="node c-purple"><h3><span class="stage-n">4</span>Gemini Query Embedding</h3><p><b>models/gemini-embedding-001</b> · 3072 dimensions</p></div><div></div><div class="note">Task type <code>RETRIEVAL_QUERY</code>: the same embedding model that indexed the document.</div></li>
+      <li class="gap" aria-hidden="true"><span class="arrow"><svg><use href="#arrow-down"/></svg></span></li>
+      <li class="row"><div class="node c-green"><h3><span class="stage-n">5</span>FAISS Vector Store</h3><p><b>858 vectors</b> · squared L2 / Euclidean distance</p></div>
+        <div class="link" aria-hidden="true"><span class="arrow"><svg><use href="#arrow-long"/></svg></span></div>
+        <div class="node kb c-green"><span class="tag">Knowledge base · built offline</span><p><b>RBI NBFC Master Direction</b> · 330 pages → 858 chunks</p></div></li>
+      <li class="gap" aria-hidden="true"><span class="arrow"><svg><use href="#arrow-down"/></svg></span></li>
+      <li class="row"><div class="node c-purple"><h3><span class="stage-n">6</span>Top-K Retrieval</h3><p>Default <b>K = 4</b> nearest chunks</p></div><div></div><div class="note">Adjustable from 1 to 8 in the sidebar. Lower L2 distance = closer in vector space.</div></li>
+      <li class="gap" aria-hidden="true"><span class="arrow"><svg><use href="#arrow-down"/></svg></span></li>
+      <li class="row"><div class="node c-purple"><h3><span class="stage-n">7</span>Retrieved RBI Context</h3><p>4 relevant chunks with page metadata</p></div><div></div><div class="note">Each chunk keeps its source file and PDF page number.</div></li>
+      <li class="gap" aria-hidden="true"><span class="arrow"><svg><use href="#arrow-down"/></svg></span></li>
+      <li class="row"><div class="node c-amber"><h3><span class="stage-n">8</span>Custom Grounding Prompt</h3><p>Question + retrieved context</p></div><div></div><div class="note">Instructs the model to answer <b>only</b> from the context and to say when information is unavailable.</div></li>
+      <li class="gap" aria-hidden="true"><span class="arrow"><svg><use href="#arrow-down"/></svg></span></li>
+      <li class="row"><div class="node c-amber"><h3><span class="stage-n">9</span>Gemini Generation Model</h3><p>Google Gemini via LangChain</p></div><div></div><div class="note">Model set by <code>GEMINI_MODEL</code> (default <code>gemini-3.5-flash-lite</code>).</div></li>
+      <li class="gap" aria-hidden="true"><span class="arrow"><svg><use href="#arrow-down"/></svg></span></li>
+      <li class="row"><div class="node c-green"><h3><span class="stage-n">10</span>Grounded Regulatory Answer</h3><p>Generated from the supplied RBI context</p></div><div></div><div class="note">Rendered as Markdown in the chat.</div></li>
+      <li class="gap" aria-hidden="true"><span class="arrow"><svg><use href="#arrow-down"/></svg></span></li>
+      <li class="row"><div class="node c-green"><h3><span class="stage-n">11</span>Source Excerpts + PDF Page Numbers</h3><p>Retrieved chunks shown as evidence cards</p></div><div></div><div class="note">1-based page chip and file name; excerpts are shortened to about 650 characters.</div></li>
+    </ol>
+  </section>
+
+  <!-- ================= 02 INGESTION ================= -->
+  <section class="panel" id="panel-ingest" role="tabpanel" aria-labelledby="tab-ingest" hidden>
+    <h2>Document ingestion</h2>
+    <p class="lead">The knowledge base is prepared once, before deployment. The resulting index is stored in the repository and loaded when the app starts.</p>
+    <span class="banner offline">Offline / index-building pipeline</span>
+    <ol class="flow" aria-label="Offline index-building pipeline, top to bottom">
+      <li class="row"><div class="node c-green"><h3><span class="stage-n">1</span>RBI Master Direction PDF</h3><p><b>330 pages</b></p></div><div></div><div class="note"><code>data/documents/</code> holds the only knowledge source.</div></li>
+      <li class="gap" aria-hidden="true"><span class="arrow"><svg><use href="#arrow-down"/></svg></span></li>
+      <li class="row"><div class="node c-blue"><h3><span class="stage-n">2</span>PyPDFLoader</h3><p>One LangChain document per page</p></div><div></div><div class="note">Keeps <b>page</b> and <b>source</b> metadata (0-based in the index; the UI shows 1-based page numbers).</div></li>
+      <li class="gap" aria-hidden="true"><span class="arrow"><svg><use href="#arrow-down"/></svg></span></li>
+      <li class="row"><div class="node c-blue"><h3><span class="stage-n">3</span>RecursiveCharacterTextSplitter</h3><p>Chunk size <b>1000</b> characters · overlap <b>200</b></p></div><div></div><div class="note">Splits on natural boundaries first. The overlap carries context across chunk edges.</div></li>
+      <li class="gap" aria-hidden="true"><span class="arrow"><svg><use href="#arrow-down"/></svg></span></li>
+      <li class="row"><div class="node c-green"><h3><span class="stage-n">4</span>858 chunks</h3><p>Text + page/source metadata</p></div><div></div><div class="note">The unit that is embedded, stored and retrieved.</div></li>
+      <li class="gap" aria-hidden="true"><span class="arrow"><svg><use href="#arrow-down"/></svg></span></li>
+      <li class="row"><div class="node c-purple"><h3><span class="stage-n">5</span>Gemini Embeddings</h3><p><b>models/gemini-embedding-001</b> · 3072 dimensions</p></div><div></div><div class="note">Task type <code>RETRIEVAL_DOCUMENT</code>, recorded in the build manifest.</div></li>
+      <li class="gap" aria-hidden="true"><span class="arrow"><svg><use href="#arrow-down"/></svg></span></li>
+      <li class="row"><div class="node c-green"><h3><span class="stage-n">6</span>FAISS Index</h3><p><b>858 × 3072</b> · <code>IndexFlatL2</code></p></div><div></div><div class="note">Exact (brute-force) L2 search. Saved to <code>data/vector_store/index.faiss/</code> and committed to the repository.</div></li>
+    </ol>
+    <div class="callout green"><h3>No rebuild per question</h3>
+      <p>The FAISS index does not need to be rebuilt for every question. A query only creates one new query embedding and searches the existing vector index.</p></div>
+    <div class="grid two">
+      <div class="card"><h3>Rebuild tooling</h3><ul>
+        <li><code>scripts/rebuild_vectorstore.py</code>: straightforward full rebuild.</li>
+        <li><code>scripts/rebuild_vectorstore_paced.py</code>: quota-aware and resumable, with a local SQLite embedding cache.</li></ul></div>
+      <div class="card"><h3>Integrity checks</h3><ul>
+        <li><code>build_manifest.json</code> records model, task type, dimension, 330 pages, 858 chunks and a text fingerprint.</li>
+        <li>The app refuses to load an index whose dimension differs from the configured model (3072).</li></ul></div>
+    </div>
+  </section>
+
+  <!-- ================= 03 QUERY TIME ================= -->
+  <section class="panel" id="panel-query" role="tabpanel" aria-labelledby="tab-query" hidden>
+    <h2>Query-time retrieval</h2>
+    <p class="lead">The online request path, from a typed question to an answer with evidence.</p>
+    <span class="banner online">Online / per-question pipeline</span>
+    <ol class="flow" aria-label="Query-time pipeline, top to bottom">
+      <li class="row"><div class="node c-blue"><h3><span class="stage-n">1</span>Question</h3><p>Typed in the chat box or chosen as a sample question</p></div><div></div><div class="note">Captured by <code>streamlit_app.py</code> and passed to the cached chain.</div></li>
+      <li class="gap" aria-hidden="true"><span class="arrow"><svg><use href="#arrow-down"/></svg></span></li>
+      <li class="row"><div class="node c-purple"><h3><span class="stage-n">2</span>Query embedding</h3><p>One 3072-d vector</p></div><div></div><div class="note">Same model as the index, <code>gemini-embedding-001</code>, task type <code>RETRIEVAL_QUERY</code>.</div></li>
+      <li class="gap" aria-hidden="true"><span class="arrow"><svg><use href="#arrow-down"/></svg></span></li>
+      <li class="row"><div class="node c-green"><h3><span class="stage-n">3</span>FAISS L2 search</h3><p>Compared with all 858 stored vectors</p></div><div></div><div class="note">Exact <code>IndexFlatL2</code> search ranks chunks by <b>L2 distance</b>.</div></li>
+      <li class="gap" aria-hidden="true"><span class="arrow"><svg><use href="#arrow-down"/></svg></span></li>
+      <li class="row"><div class="node c-purple"><h3><span class="stage-n">4</span>Top 4 chunks</h3><p>Default K = 4</p></div><div></div><div class="note">The four nearest chunks. K is adjustable from 1 to 8 in the sidebar.</div></li>
+      <li class="gap" aria-hidden="true"><span class="arrow"><svg><use href="#arrow-down"/></svg></span></li>
+      <li class="row"><div class="node c-amber"><h3><span class="stage-n">5</span>Context assembly</h3><p>LangChain <code>RetrievalQA</code> · &ldquo;stuff&rdquo; chain</p></div><div></div><div class="note">Concatenates the retrieved chunks into a single context block.</div></li>
+      <li class="gap" aria-hidden="true"><span class="arrow"><svg><use href="#arrow-down"/></svg></span></li>
+      <li class="row"><div class="node c-amber"><h3><span class="stage-n">6</span>Grounding prompt</h3><p>Context + question inside fixed rules</p></div><div></div><div class="note">Rules: answer only from the context, cite sections when present, state when information is unavailable.</div></li>
+      <li class="gap" aria-hidden="true"><span class="arrow"><svg><use href="#arrow-down"/></svg></span></li>
+      <li class="row"><div class="node c-amber"><h3><span class="stage-n">7</span>Gemini</h3><p>Google Gemini generates the answer</p></div><div></div><div class="note">A small compatibility shim joins multi-part model responses so multi-part responses are not truncated.</div></li>
+      <li class="gap" aria-hidden="true"><span class="arrow"><svg><use href="#arrow-down"/></svg></span></li>
+      <li class="row"><div class="node c-green"><h3><span class="stage-n">8</span>Answer + sources</h3><p>Answer text plus evidence cards</p></div><div></div><div class="note">Each source card shows a 1-based page number, the file name and an excerpt.</div></li>
+    </ol>
+    <div class="callout blue"><h3>How FAISS ranks chunks</h3>
+      <p>The current implementation uses an exact <code>IndexFlatL2</code> index, so chunks are ranked by <b>L2 (squared Euclidean) distance</b>. A <b>lower distance</b> means the chunk's vector is closer to the query vector. Cosine similarity is <b>not</b> implemented in the current version.</p></div>
+    <h2 style="margin-top:20px">What happens for one question</h2>
+    <div class="question"><span>User asks</span>“What is the minimum Net Owned Fund requirement?”</div>
+    <ol class="steps" aria-label="One question, step by step">
+      <li>Streamlit receives the question.</li>
+      <li>The question is converted to a 3072-dimensional embedding.</li>
+      <li>FAISS compares it against the 858 stored embeddings.</li>
+      <li>FAISS ranks the chunks by L2 distance.</li>
+      <li>The four closest chunks are retrieved.</li>
+      <li>LangChain combines that context with the grounded prompt.</li>
+      <li>Gemini generates an answer using the supplied RBI context.</li>
+      <li>The UI displays the answer and four supporting excerpts with page references.</li>
+    </ol>
+  </section>
+
+  <!-- ================= 04 COMPONENTS ================= -->
+  <section class="panel" id="panel-comp" role="tabpanel" aria-labelledby="tab-comp" hidden>
+    <h2>Component map</h2>
+    <p class="lead">Every component below exists in this repository or in its deployment.</p>
+    <div class="grid">
+      <div class="card comp c-blue"><span class="tag">Frontend</span><h3>Streamlit</h3><ul><li><code>streamlit_app.py</code></li><li>Chat, sample questions, Top-K slider, source cards</li></ul></div>
+      <div class="card comp c-amber"><span class="tag">RAG orchestration</span><h3>LangChain</h3><ul><li><code>RetrievalQA</code></li><li>"Stuff" chain</li></ul></div>
+      <div class="card comp c-blue"><span class="tag">Document processing</span><h3>Loading &amp; splitting</h3><ul><li><code>PyPDFLoader</code></li><li><code>RecursiveCharacterTextSplitter</code></li></ul></div>
+      <div class="card comp c-purple"><span class="tag">Embedding model</span><h3>models/gemini-embedding-001</h3><ul><li>3072 dimensions</li></ul></div>
+      <div class="card comp c-green"><span class="tag">Vector database</span><h3>FAISS</h3><ul><li>L2 distance (<code>IndexFlatL2</code>)</li><li>858 indexed vectors</li></ul></div>
+      <div class="card comp c-purple"><span class="tag">Retriever</span><h3>Top-K similarity search</h3><ul><li>Default K = 4</li><li>Adjustable 1–8 in the UI</li></ul></div>
+      <div class="card comp c-amber"><span class="tag">Generation</span><h3>Google Gemini</h3><ul><li>Custom grounded regulatory prompt</li><li>Model chosen by <code>GEMINI_MODEL</code></li></ul></div>
+      <div class="card comp c-green"><span class="tag">Knowledge source</span><h3>RBI NBFC Master Direction</h3><ul><li>330 pages</li></ul></div>
+      <div class="card comp c-blue"><span class="tag">Deployment</span><h3>Streamlit Community Cloud</h3><ul><li>Branch <code>main</code> · Python 3.12</li></ul></div>
+      <div class="card comp c-amber" style="grid-column: 1 / -1"><span class="tag">Secrets</span><h3>GOOGLE_API_KEY</h3><ul><li>Stored only in Streamlit Secrets (deployed) or a local <code>.env</code> file.</li><li>Never committed to GitHub; <code>.env</code> is git-ignored.</li></ul></div>
+    </div>
+  </section>
+
+  <!-- ================= 05 DEPLOYMENT & EVALUATION ================= -->
+  <section class="panel" id="panel-deploy" role="tabpanel" aria-labelledby="tab-deploy" hidden>
+    <h2>Deployment &amp; evaluation</h2>
+    <div class="grid two">
+      <div class="card"><h3>Deployment</h3>
+        <dl class="kv"><dt>Platform</dt><dd>Streamlit Community Cloud</dd><dt>Branch</dt><dd><code>main</code></dd>
+          <dt>Entry point</dt><dd><code>streamlit_app.py</code></dd><dt>Python</dt><dd>3.12</dd>
+          <dt>Secret</dt><dd><code>GOOGLE_API_KEY</code> (Streamlit Secrets)</dd>
+          <dt>Index</dt><dd>committed under <code>data/vector_store/index.faiss/</code></dd></dl>
+        <p style="margin-top:10px"><a class="btn btn-primary" href="https://rbi-nbfc-regulatory-assistant.streamlit.app/" target="_blank" rel="noopener noreferrer">Launch the deployed application <span aria-hidden="true">↗</span></a></p></div>
+      <div class="card"><h3>Grounding behaviour</h3><ul>
+        <li>Answer only from the supplied context.</li><li>State when the information is unavailable.</li>
+        <li>Show the source excerpts and PDF page numbers next to every answer.</li></ul></div>
+    </div>
+    <div class="card" style="margin-top:14px"><h3>Current limitations</h3><ul>
+      <li>Top-K defaults to 4 and is adjustable in the UI; it is not tuned per question.</li>
+      <li>Retrieval quality depends on query wording.</li>
+      <li>Some relevant passages may not appear in the Top-K results.</li>
+      <li>Formal quantitative RAG evaluation is pending.</li>
+      <li>No context precision, context recall, faithfulness or answer correctness values are claimed.</li>
+      <li>The application is not a substitute for official RBI guidance or legal advice.</li></ul></div>
+    <div class="callout amber"><h3>Evaluation status</h3>
+      <p>23 curated QA examples exist (<code>src/evals/build_dataset_from_rbi_faq.py</code>), but formal scoring has not been run. This page reports no accuracy, latency or quality figures.</p></div>
+  </section>
+
+  <div class="actions" style="margin-top:20px; display:flex; gap:10px; flex-wrap:wrap">
+    <button class="btn btn-ghost" type="button" id="print-btn" aria-label="Print or save this page as PDF">🖨 Print / Save PDF</button>
+    <a class="btn btn-ghost" href="https://rbi-nbfc-regulatory-assistant.streamlit.app/" target="_blank" rel="noopener noreferrer">Live app ↗</a>
+  </div>
+  <footer>Reflects the implementation in this repository. Contains no API keys or secrets.</footer>
+</div>
+
+<script>
+(function () {
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+  var panels = tabs.map(function (t) { return document.getElementById(t.getAttribute('aria-controls')); });
+
+  function select(i, focus) {
+    tabs.forEach(function (t, j) {
+      var on = i === j;
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+      t.tabIndex = on ? 0 : -1;
+      panels[j].hidden = !on;
+    });
+    if (focus) tabs[i].focus();
+    if (history.replaceState) history.replaceState(null, '', '#' + tabs[i].id.replace('tab-', ''));
+  }
+  tabs.forEach(function (t, i) {
+    t.addEventListener('click', function () { select(i, false); });
+    t.addEventListener('keydown', function (e) {
+      var k = e.key, n = tabs.length;
+      if (k === 'ArrowRight' || k === 'ArrowDown') { e.preventDefault(); select((i + 1) % n, true); }
+      else if (k === 'ArrowLeft' || k === 'ArrowUp') { e.preventDefault(); select((i - 1 + n) % n, true); }
+      else if (k === 'Home') { e.preventDefault(); select(0, true); }
+      else if (k === 'End') { e.preventDefault(); select(n - 1, true); }
+    });
+  });
+
+  var h = (location.hash || '').replace('#', '');
+  if (h === 'preview') { document.body.classList.add('preview'); }
+  else { var idx = tabs.map(function (t) { return t.id.replace('tab-', ''); }).indexOf(h); if (idx > 0) select(idx, false); }
+
+  document.getElementById('print-btn').addEventListener('click', function () { window.print(); });
+})();
+</script>
+</body>
+</html>
