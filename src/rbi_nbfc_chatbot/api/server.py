@@ -155,7 +155,7 @@ async def ask_question(request: QuestionRequest):
         "answer": "NBFCs must maintain a minimum Capital Adequacy Ratio...",
         "sources": [...],
         "timestamp": "2025-04-23T10:30:00",
-        "model": "gemini-2.5-flash",
+        "model": "gemini-3.5-flash-lite",
         "processing_time_ms": 1250.5
     }
     ```

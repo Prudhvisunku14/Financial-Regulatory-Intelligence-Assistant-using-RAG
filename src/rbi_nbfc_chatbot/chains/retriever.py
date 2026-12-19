@@ -12,6 +12,7 @@ from langchain_community.vectorstores import FAISS
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
 
 from ..config import (
+    EXPECTED_EMBEDDING_DIMENSION,
     GOOGLE_API_KEY,
     GOOGLE_EMBEDDING_MODEL,
     RETRIEVAL_K,
@@ -65,12 +66,13 @@ def create_retriever(
             "Please run document ingestion first."
         )
 
-    # Sanity check: bundled index is created with Gemini embeddings (768-d).
+    # Reject the old bundled index until it has been fully rebuilt.
     index_dim = _read_faiss_dimension(index_path)
-    if index_dim is not None and index_dim != 768:
+    if index_dim is not None and index_dim != EXPECTED_EMBEDDING_DIMENSION:
         raise ValueError(
             f"The FAISS index on disk is {index_dim}-dimensional, but this project is configured "
-            "for Gemini embeddings (768-d). Rebuild the vector store with the provided ingestion pipeline."
+            f"for {GOOGLE_EMBEDDING_MODEL} ({EXPECTED_EMBEDDING_DIMENSION}-d). "
+            "Run scripts/rebuild_vectorstore.py to rebuild all document embeddings."
         )
 
     # Initialize embeddings

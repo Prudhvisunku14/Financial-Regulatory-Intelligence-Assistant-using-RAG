@@ -91,7 +91,7 @@ def run_demo():
 
         # Initialize RAG chain
         print("⚙️  INITIALIZING CHATBOT...")
-        print("   • Loading FAISS vector store (716 chunks)")
+        print("   • Loading FAISS vector store (858 chunks)")
         print("   • Connecting to Google Gemini 2.5 Flash")
         print("   • Setting up RAG pipeline")
 
@@ -127,7 +127,7 @@ def run_demo():
         print("   • Model: Google Gemini 2.5 Flash")
         print("\n🎥 This demonstration showcases:")
         print("   1. RAG pipeline processing RBI regulatory questions")
-        print("   2. Vector search retrieving relevant context (716 chunks)")
+        print("   2. Vector search retrieving relevant context (858 chunks)")
         print("   3. LLM generating accurate, sourced answers")
         print("   4. Complete traceability with source attribution")
         print("\n" + "=" * 100 + "\n")

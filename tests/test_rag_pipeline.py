@@ -26,7 +26,7 @@ def main() -> int:
     print("=" * 60)
 
     api_key = os.getenv("GOOGLE_API_KEY")
-    model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+    model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     print(f"Using model: {model_name}")
     print("API Key: configured" if api_key else "API Key: not configured")
 
@@ -52,7 +52,7 @@ def main() -> int:
         from langchain_google_genai import GoogleGenerativeAIEmbeddings
 
         embeddings = GoogleGenerativeAIEmbeddings(
-            model="models/text-embedding-004",
+            model="models/gemini-embedding-001",
             google_api_key=api_key
         )
         embedding = embeddings.embed_query("This is a test")
@@ -74,7 +74,7 @@ def main() -> int:
         print(f"Loading FAISS index from: {index_path}")
 
         embeddings = GoogleGenerativeAIEmbeddings(
-            model="models/text-embedding-004",
+            model="models/gemini-embedding-001",
             google_api_key=api_key
         )
 

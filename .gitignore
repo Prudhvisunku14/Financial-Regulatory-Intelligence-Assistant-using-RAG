@@ -51,3 +51,22 @@ Thumbs.db
 .pytest_cache/
 .coverage
 htmlcov/
+
+# Secrets (never commit)
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+secrets.toml
+
+# FAISS rebuild artifacts (keep only the production index files)
+data/vector_store/*.sqlite3
+data/vector_store/*.lock
+data/vector_store/*.rebuild.lock
+data/vector_store/index.faiss.backup-*/
+data/vector_store/index.original-backup/
+data/vector_store/*.tmp*/
+data/vector_store/.build-*/
+*.sqlite3
+*.lock
+*.patch

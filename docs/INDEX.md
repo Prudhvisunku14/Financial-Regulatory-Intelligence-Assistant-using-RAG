@@ -136,14 +136,14 @@ Then if needed: `PROJECT_DOCUMENTATION.md` → Section: "Troubleshooting"
 
 ### What is this?
 An AI chatbot that answers questions about RBI NBFC regulations using:
-- **716 document chunks** from a 330-page PDF
+- **858 document chunks** from a 330-page PDF
 - **Google Gemini** for response generation
 - **FAISS** for lightning-fast vector search
 - **LangChain** to orchestrate everything
 
 ### How does it work?
 ```
-Question → Embed → Search 716 chunks → Get top 4 → Send to Gemini → Answer + Sources
+Question → Embed → Search 858 chunks → Get top 4 → Send to Gemini → Answer + Sources
 ```
 
 ### What can I do with it?
@@ -160,7 +160,7 @@ Question → Embed → Search 716 chunks → Get top 4 → Send to Gemini → An
 | Component | Technology |
 |-----------|-----------|
 | **LLM** | Google Gemini 2.5 Flash |
-| **Embeddings** | text-embedding-004 (768-dim) |
+| **Embeddings** | gemini-embedding-001 (3072-dim) |
 | **Vector DB** | FAISS |
 | **Framework** | LangChain 0.2.16 |
 | **Web UI** | Streamlit 1.37+ |
@@ -193,9 +193,8 @@ python examples/demo_interactive.py  # CLI
 - **📄 Total Documentation**: 1,315+ lines across 3 files
 - **🗂️ Source Code Files**: 20+ Python files
 - **📦 Dependencies**: 25+ packages
-- **🔍 Document Chunks**: 716 indexed chunks
-- **📈 Vector Dimensions**: 768
-- **⚡ Query Speed**: 2-5 seconds
+- **🔍 Document Chunks**: 858 indexed chunks
+- **📈 Vector Dimensions**: 3072
 - **💾 Memory Usage**: ~4GB
 
 ---
@@ -282,7 +281,7 @@ chatbot-langchain/
 
 ## 🎯 Key Features Summary
 
-✅ **716 optimized chunks** from RBI Master Direction  
+✅ **858 optimized chunks** from RBI Master Direction  
 ✅ **4-document retrieval** for accurate context  
 ✅ **Source attribution** for all answers  
 ✅ **Multiple interfaces** (Web, CLI, API)  

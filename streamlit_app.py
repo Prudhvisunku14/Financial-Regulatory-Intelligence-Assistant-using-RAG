@@ -1,389 +1,284 @@
-"""Streamlit UI for the RBI NBFC Chatbot.
+"""Financial Regulatory Intelligence Assistant - Streamlit UI.
 
-This file focuses on a clean, chat-first UX while keeping the underlying
-Gemini + FAISS RAG pipeline unchanged.
+A chat-first interface over the RBI NBFC Master Direction. The underlying
+Gemini + FAISS + LangChain RAG pipeline lives in `src/rbi_nbfc_chatbot`.
+
+Secrets: `GOOGLE_API_KEY` is read from `.env` locally, or from Streamlit
+secrets (App settings -> Secrets) when deployed. It is never displayed.
 """
 
 from __future__ import annotations
 
+import json
 import sys
-from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List
 
 import streamlit as st
-from dotenv import load_dotenv
 
-# Add project root to path
+# Make `src` importable when launched via `streamlit run streamlit_app.py`.
 sys.path.insert(0, str(Path(__file__).parent))
 
-from src.rbi_nbfc_chatbot.chains import build_rag_chain
-from src.rbi_nbfc_chatbot.config import (
+from src.rbi_nbfc_chatbot.chains import build_rag_chain  # noqa: E402
+from src.rbi_nbfc_chatbot.config import (  # noqa: E402
+    CHUNK_OVERLAP,
+    CHUNK_SIZE,
     GEMINI_MODEL,
     GOOGLE_API_KEY,
+    GOOGLE_EMBEDDING_MODEL,
     PDF_PATH,
     RETRIEVAL_K,
     TEMPERATURE,
     VECTOR_STORE_PATH,
 )
 
-load_dotenv()
+APP_TITLE = "Financial Regulatory Intelligence Assistant"
+APP_SUBTITLE = "Ask questions about RBI regulations for Non-Banking Financial Companies (NBFCs), answered from the RBI Master Direction."
 
+SAMPLE_QUESTIONS = [
+    "What is a Non-Banking Financial Company (NBFC)?",
+    "Can NBFCs accept demand deposits?",
+    "What is the minimum Net Owned Fund requirement?",
+    "What are the differences between banks and NBFCs?",
+    "What is the Scale Based Regulatory Framework?",
+]
+
+# Fallback values; the real ones are read from the index build manifest.
+_MANIFEST_DEFAULTS = {"pages": 330, "chunks": 858, "dimension": 3072}
 
 st.set_page_config(
-    page_title="RBI NBFC Chatbot",
+    page_title=APP_TITLE,
     page_icon="🏦",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
-
+# Minimal, neutral styling: the chat is the focus.
 st.markdown(
     """
 <style>
-  /* Layout */
-  .block-container { max-width: 1200px; padding-top: 1.5rem; }
-  [data-testid="stSidebar"] { border-right: 1px solid rgba(229,231,235,0.8); }
-
-  /* Hero */
-  .hero {
-    background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 45%, #7c3aed 100%);
-    border-radius: 18px;
-    padding: 22px 24px;
-    color: #ffffff;
-    margin-bottom: 1.25rem;
-  }
-  .hero h1 { margin: 0; font-size: 1.9rem; line-height: 1.2; }
-  .hero p { margin: 0.35rem 0 0; opacity: 0.92; }
-  .badge {
-    display: inline-block;
-    margin-top: 0.8rem;
-    margin-right: 0.5rem;
-    padding: 0.35rem 0.6rem;
-    font-size: 0.85rem;
-    border-radius: 999px;
-    background: rgba(255,255,255,0.16);
-    border: 1px solid rgba(255,255,255,0.22);
-  }
-
-  /* Cards */
-  .card {
-    background: #ffffff;
-    border: 1px solid #e5e7eb;
-    border-radius: 16px;
-    padding: 14px 16px;
-  }
-  .card h3 { margin: 0 0 0.4rem; font-size: 1rem; }
-  .muted { color: rgba(17,24,39,0.70); font-size: 0.9rem; }
-
-  /* Sources */
-  .source {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-radius: 12px;
-    padding: 12px 12px;
-    margin: 10px 0;
-  }
-  .source-meta { color: rgba(17,24,39,0.65); font-size: 0.85rem; margin-bottom: 0.4rem; }
-  .source-text { font-size: 0.95rem; line-height: 1.35; }
+  .block-container { max-width: 1100px; padding-top: 2rem; }
+  .app-title { font-size: 1.9rem; font-weight: 650; margin: 0; }
+  .app-subtitle { color: #5b6470; margin: 0.25rem 0 1rem; }
+  .source-meta { color: #5b6470; font-size: 0.85rem; }
 </style>
 """,
     unsafe_allow_html=True,
 )
 
 
-@dataclass
-class UISettings:
-    model_name: str
-    temperature: float
-    retrieval_k: int
-    show_sources: bool
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+@st.cache_data(show_spinner=False)
+def _load_manifest() -> Dict[str, Any]:
+    """Index facts from build_manifest.json (falls back to known values)."""
+    info = dict(_MANIFEST_DEFAULTS)
+    try:
+        path = Path(VECTOR_STORE_PATH) / "build_manifest.json"
+        info.update({k: v for k, v in json.loads(path.read_text()).items() if k in info})
+    except Exception:
+        pass
+    return info
+
+
+@st.cache_resource(show_spinner="Loading the vector index...")
+def _get_chain(model_name: str, k: int):
+    return build_rag_chain(model_name=model_name, temperature=TEMPERATURE, k=k)
 
 
 def _init_state() -> None:
-    if "settings" not in st.session_state:
-        st.session_state.settings = UISettings(
-            model_name=GEMINI_MODEL,
-            temperature=TEMPERATURE,
-            retrieval_k=RETRIEVAL_K,
-            show_sources=True,
-        )
-    if "messages" not in st.session_state:
-        st.session_state.messages = []
-    if "question_count" not in st.session_state:
-        st.session_state.question_count = 0
-    if "pending_question" not in st.session_state:
-        st.session_state.pending_question = None
-    if "bootstrapped" not in st.session_state:
-        st.session_state.bootstrapped = False
+    st.session_state.setdefault("messages", [])
+    st.session_state.setdefault("pending_question", None)
+    st.session_state.setdefault("top_k", int(RETRIEVAL_K))
+    st.session_state.setdefault("show_sources", True)
 
 
-@st.cache_resource(show_spinner=False)
-def _get_chain(model_name: str, temperature: float, k: int):
-    return build_rag_chain(model_name=model_name, temperature=temperature, k=k)
+def _clean_source(raw: Any) -> str:
+    """File name only: never show absolute paths from the index metadata."""
+    return str(raw or "Unknown").replace("\\", "/").rsplit("/", 1)[-1]
 
 
-def _ensure_welcome_message() -> None:
-    if st.session_state.messages:
-        return
-    st.session_state.messages.append(
-        {
-            "role": "assistant",
-            "content": (
-                "Ask me anything about RBI regulations for Non‑Banking Financial Companies (NBFCs).\n\n"
-                "I answer using the RBI Master Direction (RAG: retrieval + grounded generation)."
-            ),
-            "timestamp": datetime.now().isoformat(timespec="seconds"),
-        }
-    )
+def _display_page(page: Any) -> str:
+    """The index stores 0-based PDF page numbers; show 1-based ones."""
+    try:
+        return str(int(page) + 1)
+    except (TypeError, ValueError):
+        return "Unknown"
 
 
 def _format_export(messages: List[Dict[str, Any]]) -> str:
     lines: List[str] = []
     for m in messages:
-        role = "You" if m.get("role") == "user" else "Assistant"
-        ts = m.get("timestamp") or ""
-        content = (m.get("content") or "").strip()
-        lines.append(f"[{ts}] {role}:\n{content}\n")
+        who = "You" if m.get("role") == "user" else "Assistant"
+        lines.append(f"[{m.get('timestamp', '')}] {who}:\n{(m.get('content') or '').strip()}\n")
     return "\n".join(lines).strip() + "\n"
 
 
-def _ask(chain, question: str, *, show_sources: bool) -> Dict[str, Any]:
-    response = chain.ask_question(question, return_sources=show_sources)
-    return response
+def _render_sources(sources: List[Dict[str, Any]]) -> None:
+    with st.expander(f"Sources ({len(sources)} excerpts)"):
+        for i, s in enumerate(sources, 1):
+            st.markdown(
+                f"**Source {i}** &nbsp;·&nbsp; page {_display_page(s.get('page'))} "
+                f"&nbsp;·&nbsp; {_clean_source(s.get('source'))}"
+            )
+            text = (s.get("content") or "").strip()
+            st.text(text[:700] + ("..." if len(text) > 700 else ""))
+            if i < len(sources):
+                st.divider()
 
 
-def _handle_question(chain, question: str) -> None:
-    q = (question or "").strip()
-    if not q:
-        return
+def _friendly_error(exc: Exception) -> str:
+    msg = str(exc).lower()
+    if "429" in msg or "quota" in msg or "resource_exhausted" in msg or "rate" in msg:
+        return "The Gemini API rate limit or quota was reached. Please wait a minute and try again."
+    if "api key" in msg or "api_key" in msg or "permission" in msg or "401" in msg or "403" in msg:
+        return "The Gemini API rejected the request. Check that GOOGLE_API_KEY is valid."
+    return "Something went wrong while generating the answer. Please try again."
 
-    st.session_state.messages.append(
-        {
-            "role": "user",
-            "content": q,
-            "timestamp": datetime.now().isoformat(timespec="seconds"),
+
+def _answer(chain, question: str) -> None:
+    now = datetime.now().isoformat(timespec="seconds")
+    st.session_state.messages.append({"role": "user", "content": question, "timestamp": now})
+    try:
+        response = chain.ask_question(question, return_sources=True)
+        message = {
+            "role": "assistant",
+            "content": response.get("answer", ""),
+            "sources": response.get("sources", []),
         }
-    )
-
-    with st.spinner("Searching the RBI document and drafting an answer…"):
-        response = _ask(chain, q, show_sources=st.session_state.settings.show_sources)
-
-    assistant_msg: Dict[str, Any] = {
-        "role": "assistant",
-        "content": response.get("answer", ""),
-        "timestamp": datetime.now().isoformat(timespec="seconds"),
-    }
-
-    if st.session_state.settings.show_sources:
-        assistant_msg["sources"] = response.get("sources", [])
-
-    st.session_state.messages.append(assistant_msg)
-    st.session_state.question_count += 1
+    except Exception as exc:  # never surface raw provider errors (may echo request details)
+        message = {"role": "assistant", "content": _friendly_error(exc), "sources": []}
+    message["timestamp"] = datetime.now().isoformat(timespec="seconds")
+    st.session_state.messages.append(message)
 
 
-_init_state()
-
-
+# ---------------------------------------------------------------------------
 # Sidebar
-with st.sidebar:
-    st.title("RBI NBFC Chatbot")
-    st.caption("Gemini-powered RAG over the RBI Master Direction")
+# ---------------------------------------------------------------------------
+_init_state()
+manifest = _load_manifest()
+index_ready = (Path(VECTOR_STORE_PATH) / "index.faiss").exists()
 
-    if not GOOGLE_API_KEY:
-        st.error("GOOGLE_API_KEY is missing. Add it to your .env file to chat.")
-    else:
-        st.success("Ready")
+with st.sidebar:
+    st.header("Assistant")
+
+    st.markdown("**Status**")
+    st.markdown(("🟢" if GOOGLE_API_KEY else "🔴") + " Gemini API key " + ("configured" if GOOGLE_API_KEY else "missing"))
+    st.markdown(("🟢" if index_ready else "🔴") + f" Vector index {'loaded' if index_ready else 'not found'}")
 
     st.divider()
+    st.markdown("**Retrieval settings**")
+    st.slider(
+        "Top-K excerpts",
+        min_value=1,
+        max_value=8,
+        key="top_k",
+        help="How many document chunks are retrieved for each question.",
+    )
+    st.toggle("Show source excerpts", key="show_sources")
 
-    st.subheader("Session")
-    st.write(f"Questions asked: **{st.session_state.question_count}**")
-    st.write(f"Messages: **{max(len(st.session_state.messages) - 1, 0)}**")
+    st.divider()
+    st.markdown("**Sample questions**")
+    for q in SAMPLE_QUESTIONS:
+        if st.button(q, use_container_width=True):
+            st.session_state.pending_question = q
 
-    if st.button("Reset chat", use_container_width=True):
+    st.divider()
+    if st.button("Reset conversation", use_container_width=True, type="primary"):
         st.session_state.messages = []
-        st.session_state.question_count = 0
         st.session_state.pending_question = None
         st.rerun()
-
     if st.session_state.messages:
         st.download_button(
-            label="Export chat",
+            "Export conversation",
             data=_format_export(st.session_state.messages),
-            file_name=f"rbi_nbfc_chat_{datetime.now().strftime('%Y%m%d_%H%M%S')}.txt",
+            file_name=f"rbi_assistant_chat_{datetime.now():%Y%m%d_%H%M%S}.txt",
             mime="text/plain",
             use_container_width=True,
         )
 
-    st.divider()
 
-    st.subheader("Model & retrieval")
-    model_name = st.text_input("Model", value=st.session_state.settings.model_name)
-    temperature = st.slider("Temperature", 0.0, 1.0, float(st.session_state.settings.temperature), 0.05)
-    retrieval_k = st.slider("Top‑K sources", 1, 10, int(st.session_state.settings.retrieval_k), 1)
-    show_sources = st.toggle("Show sources", value=bool(st.session_state.settings.show_sources))
-
-    col_apply, col_rebuild = st.columns(2)
-    with col_apply:
-        apply_clicked = st.button("Apply", type="primary", use_container_width=True)
-    with col_rebuild:
-        rebuild_clicked = st.button("Rebuild", help="Forces a fresh chain instance", use_container_width=True)
-
-    if apply_clicked:
-        model_name_clean = (model_name or "").strip()
-        st.session_state.settings = UISettings(
-            model_name=model_name_clean or GEMINI_MODEL,
-            temperature=float(temperature),
-            retrieval_k=int(retrieval_k),
-            show_sources=bool(show_sources),
-        )
-        st.rerun()
-
-    if rebuild_clicked:
-        _get_chain.clear()
-        st.rerun()
-
-    st.divider()
-
-    st.subheader("Sample questions")
-    sample_questions = [
-        "What is a Non-Banking Financial Company (NBFC)?",
-        "Can NBFCs accept demand deposits?",
-        "What is the minimum Net Owned Fund requirement?",
-        "What are the differences between banks and NBFCs?",
-        "What is the Scale Based Regulatory Framework?",
-    ]
-    for q in sample_questions:
-        if st.button(q, use_container_width=True):
-            st.session_state.pending_question = q
-            st.rerun()
-
-    st.divider()
-    st.caption(f"PDF: {PDF_PATH.name}")
-    st.caption(f"Vector store: {Path(VECTOR_STORE_PATH).name}")
-
-
+# ---------------------------------------------------------------------------
 # Main
-settings: UISettings = st.session_state.settings
+# ---------------------------------------------------------------------------
+st.markdown(f'<p class="app-title">{APP_TITLE}</p>', unsafe_allow_html=True)
+st.markdown(f'<p class="app-subtitle">{APP_SUBTITLE}</p>', unsafe_allow_html=True)
 
-st.markdown(
-    f"""
-<div class="hero">
-  <h1>RBI NBFC Regulatory Assistant</h1>
-  <p>Ask questions, get answers grounded in the RBI Master Direction, and inspect the supporting excerpts.</p>
-  <span class="badge">Model: {settings.model_name}</span>
-  <span class="badge">Top‑K: {settings.retrieval_k}</span>
-  <span class="badge">Temperature: {settings.temperature:.2f}</span>
-</div>
-""",
-    unsafe_allow_html=True,
-)
-
-top_left, top_mid, top_right = st.columns([1.2, 1.2, 1.6])
-with top_left:
-    st.markdown("<div class='card'><h3>What this is</h3><div class='muted'>A chat UI over RBI NBFC guidance using Retrieval‑Augmented Generation.</div></div>", unsafe_allow_html=True)
-with top_mid:
-    st.markdown("<div class='card'><h3>How it answers</h3><div class='muted'>It retrieves relevant passages from the PDF index, then drafts a grounded response.</div></div>", unsafe_allow_html=True)
-with top_right:
-    st.markdown(
-        "<div class='card'><h3>Tips</h3><div class='muted'>Be specific (e.g., ‘Net Owned Fund’), ask one question at a time, and check sources for the exact wording.</div></div>",
-        unsafe_allow_html=True,
+if not GOOGLE_API_KEY:
+    st.error(
+        "GOOGLE_API_KEY is not configured. Add it to a local `.env` file, "
+        "or to Streamlit secrets (App settings -> Secrets) when deployed."
     )
-
-
-# Chain init (cached)
-try:
-    chain = _get_chain(settings.model_name, settings.temperature, settings.retrieval_k)
-except Exception as e:
-    st.error(f"Failed to initialize the chatbot: {e}")
     st.stop()
 
+try:
+    chain = _get_chain(GEMINI_MODEL, int(st.session_state.top_k))
+except Exception:
+    st.error(
+        "The assistant could not be initialised. Check that the FAISS index exists in "
+        "`data/vector_store/index.faiss/` and that your API key is valid."
+    )
+    st.stop()
 
-_ensure_welcome_message()
-
-
-tab_chat, tab_sources, tab_about = st.tabs(["Chat", "Sources", "About"])
+tab_chat, tab_about = st.tabs(["Chat", "About / System"])
 
 with tab_chat:
+    if not st.session_state.messages:
+        st.info(
+            "Ask a question about NBFC regulations, or pick a sample question from the sidebar. "
+            "Answers are grounded in retrieved excerpts from the RBI Master Direction."
+        )
     for m in st.session_state.messages:
-        role = m.get("role", "assistant")
-        with st.chat_message(role):
-            st.markdown(m.get("content", ""))
+        with st.chat_message(m["role"]):
+            st.markdown(m["content"])
+            if m["role"] == "assistant" and st.session_state.show_sources and m.get("sources"):
+                _render_sources(m["sources"])
 
-            if role == "assistant" and settings.show_sources and m.get("sources"):
-                sources = m.get("sources") or []
-                with st.expander(f"Show {len(sources)} source excerpt(s)"):
-                    for i, s in enumerate(sources, 1):
-                        page = s.get("page", "Unknown")
-                        src = s.get("source", "Unknown")
-                        content = (s.get("content") or "").strip()
-                        snippet = content[:650] + ("…" if len(content) > 650 else "")
-                        st.markdown(
-                            f"""
-<div class="source">
-  <div class="source-meta"><b>Source {i}</b> • page: {page} • {src}</div>
-  <div class="source-text">{snippet}</div>
-</div>
-""",
-                            unsafe_allow_html=True,
-                        )
-
-    prompt = st.chat_input("Ask about NBFC regulations…")
-
-    if st.session_state.pending_question:
-        prompt = st.session_state.pending_question
-        st.session_state.pending_question = None
-
-    if prompt:
-        _handle_question(chain, prompt)
-        st.rerun()
-
-
-with tab_sources:
-    st.subheader("Most recent sources")
-    last_sources: List[Dict[str, Any]] = []
-    for m in reversed(st.session_state.messages):
-        if m.get("role") == "assistant" and m.get("sources"):
-            last_sources = m.get("sources") or []
-            break
-
-    if not settings.show_sources:
-        st.info("Sources are disabled in the sidebar.")
-    elif not last_sources:
-        st.info("Ask a question to see the retrieved excerpts here.")
-    else:
-        for i, s in enumerate(last_sources, 1):
-            page = s.get("page", "Unknown")
-            src = s.get("source", "Unknown")
-            content = (s.get("content") or "").strip()
-            st.markdown(
-                f"""
-<div class="source">
-  <div class="source-meta"><b>Source {i}</b> • page: {page} • {src}</div>
-  <div class="source-text">{content}</div>
-</div>
-""",
-                unsafe_allow_html=True,
-            )
-
-
-with tab_about:
-    st.markdown(
-        """
-### What’s inside
-
-This app answers questions using a standard RAG pipeline:
-
-- **Retriever**: FAISS vector index built from the RBI Master Direction PDF
-- **LLM**: Google Gemini via LangChain
-- **Grounding**: responses are expected to stay within retrieved context
-
-### Notes
-
-- If you see an error about missing `GOOGLE_API_KEY`, add it to `.env` and refresh.
-- For best accuracy, ask specific, regulation-shaped questions.
-"""
+    st.caption(
+        "Informational only. Verify against the official RBI text before relying on an answer; "
+        "this is not legal or compliance advice."
     )
 
+with tab_about:
+    st.subheader("About")
+    st.write(
+        "A Retrieval-Augmented Generation (RAG) assistant that answers questions about "
+        "RBI NBFC regulations. Each question is embedded, the most similar passages are "
+        "retrieved from a FAISS index of the RBI Master Direction, and Gemini drafts an "
+        "answer using only that retrieved context."
+    )
+    st.subheader("System")
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("PDF pages", f"{manifest['pages']}")
+    c2.metric("Indexed chunks", f"{manifest['chunks']}")
+    c3.metric("Embedding dimensions", f"{manifest['dimension']}")
+    c4.metric("Top-K (default)", f"{RETRIEVAL_K}")
+    st.markdown(
+        f"""
+| Component | Detail |
+|---|---|
+| Knowledge source | RBI NBFC Master Direction (`{PDF_PATH.name}`) |
+| Chunking | {CHUNK_SIZE} characters, {CHUNK_OVERLAP} overlap |
+| Embeddings | `{GOOGLE_EMBEDDING_MODEL}` |
+| Vector store | FAISS (L2 distance) |
+| Generation | Google Gemini (`{GEMINI_MODEL}`) |
+| Orchestration | LangChain |
+| Frontend | Streamlit |
+"""
+    )
+    st.caption(
+        "Formal RAG evaluation (context precision/recall, faithfulness, answer correctness) "
+        "has not yet been run, so no accuracy figures are reported."
+    )
+
+# Chat input stays pinned at the bottom of the page.
+typed = st.chat_input("Ask about NBFC regulations...")
+question = st.session_state.pending_question or typed
+st.session_state.pending_question = None
+
+if question and question.strip():
+    with st.spinner("Searching the RBI Master Direction..."):
+        _answer(chain, question.strip())
+    st.rerun()

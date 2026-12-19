@@ -57,13 +57,13 @@ pytest
 USER → STREAMLIT/CLI/API → RAG CHAIN → [RETRIEVER + LLM] → RESPONSE
                                             ↓         ↓
                                          FAISS    GEMINI
-                                        (716     (2.5 Flash)
+                                        (858     (Gemini)
                                         chunks)
 ```
 
 **Data Flow:**
 1. User asks question
-2. Question → 768-dim vector (embedding)
+2. Question → 3072-dim vector (embedding)
 3. FAISS finds top 4 similar chunks
 4. Chunks + Question → Gemini
 5. Gemini generates answer
@@ -76,7 +76,7 @@ USER → STREAMLIT/CLI/API → RAG CHAIN → [RETRIEVER + LLM] → RESPONSE
 | Component | Technology | Purpose |
 |-----------|-----------|---------|
 | **LLM** | Google Gemini 2.5 Flash | Generate answers |
-| **Embeddings** | text-embedding-004 (768-dim) | Convert text to vectors |
+| **Embeddings** | gemini-embedding-001 (3072-dim) | Convert text to vectors |
 | **Vector DB** | FAISS | Fast similarity search |
 | **Framework** | LangChain 0.2.16 | Orchestrate RAG pipeline |
 | **Web UI** | Streamlit 1.37+ | Interactive interface |
@@ -120,7 +120,7 @@ chatbot-langchain/
 
 ### What is RAG (Retrieval-Augmented Generation)?
 RAG combines:
-1. **Retrieval**: Find relevant information (FAISS searches 716 chunks)
+1. **Retrieval**: Find relevant information (FAISS searches 858 chunks)
 2. **Augmentation**: Add context to the prompt
 3. **Generation**: LLM creates answer based on retrieved context
 
@@ -134,14 +134,14 @@ RAG combines:
 ```
 Text: "What is an NBFC?"
   ↓ (embedding model)
-Vector: [0.023, -0.145, 0.089, ..., 0.234]  (768 numbers)
+Vector: [0.023, -0.145, 0.089, ..., 0.234]  (3072 numbers)
   ↓ (similarity search)
 Find similar document vectors in FAISS
 ```
 
 ### FAISS Index
 - **What**: Facebook AI Similarity Search
-- **Contains**: 716 document chunks as vectors
+- **Contains**: 858 document chunks as vectors
 - **Purpose**: Lightning-fast similarity search (<100ms)
 - **How**: Compares query vector with all chunk vectors
 
@@ -163,7 +163,7 @@ Find similar document vectors in FAISS
 ### Environment Variables (.env)
 ```env
 GOOGLE_API_KEY=your_key              # Required
-GEMINI_MODEL=gemini-2.5-flash        # LLM model
+GEMINI_MODEL=gemini-3.5-flash-lite        # LLM model
 TEMPERATURE=0.1                       # 0-1 (lower = factual)
 RETRIEVAL_K=4                         # Number of chunks
 ```
@@ -211,12 +211,10 @@ pip install -r requirements.txt
 
 ## 📊 Performance Stats
 
-- **Query Time**: 2-5 seconds
 - **Vector Search**: <100ms
-- **LLM Generation**: 1-4 seconds
 - **Memory Usage**: ~4GB
-- **Document Chunks**: 716
-- **Embedding Dimensions**: 768
+- **Document Chunks**: 858
+- **Embedding Dimensions**: 3072
 
 ---
 

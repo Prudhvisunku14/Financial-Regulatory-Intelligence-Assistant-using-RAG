@@ -19,10 +19,10 @@
 ## 🎯 Project Overview
 
 ### What is this project?
-This is a **Retrieval-Augmented Generation (RAG) powered chatbot** that provides accurate, citation-backed answers about RBI (Reserve Bank of India) regulations for Non-Banking Financial Companies (NBFCs). It processes a 330-page RBI Master Direction document and converts it into 716 intelligent chunks for quick retrieval and response generation.
+This is a **Retrieval-Augmented Generation (RAG) powered chatbot** that provides accurate, citation-backed answers about RBI (Reserve Bank of India) regulations for Non-Banking Financial Companies (NBFCs). It processes a 330-page RBI Master Direction document and converts it into 858 intelligent chunks for quick retrieval and response generation.
 
 ### Key Highlights
-- ✅ **716 optimized document chunks** from RBI Master Direction
+- ✅ **858 optimized document chunks** from RBI Master Direction
 - ✅ **4-document retrieval** for accurate context
 - ✅ **Source attribution** for all answers
 - ✅ **Multiple interfaces**: Web UI, CLI, REST API
@@ -67,7 +67,7 @@ This is a **Retrieval-Augmented Generation (RAG) powered chatbot** that provides
          ┌──────▼──────┐
          │   VECTOR    │
          │   STORE     │
-         │ (716 chunks)│
+         │ (858 chunks)│
          └─────────────┘
                 │
          ┌──────▼──────┐
@@ -84,7 +84,7 @@ This is a **Retrieval-Augmented Generation (RAG) powered chatbot** that provides
 ```
 1. USER QUERY
    ↓
-2. EMBEDDING GENERATION (Query → 768-dimensional vector)
+2. EMBEDDING GENERATION (Query → 3072-dimensional vector)
    ↓
 3. VECTOR SIMILARITY SEARCH (FAISS retrieves top-k similar chunks)
    ↓
@@ -109,9 +109,9 @@ This is a **Retrieval-Augmented Generation (RAG) powered chatbot** that provides
 │       ↓                                                      │
 │  Text Chunking (1000 chars, 200 overlap)                    │
 │       ↓                                                      │
-│  Embedding Generation (768-dim vectors)                     │
+│  Embedding Generation (3072-dim vectors)                     │
 │       ↓                                                      │
-│  FAISS Vector Store (716 chunks indexed)                    │
+│  FAISS Vector Store (858 chunks indexed)                    │
 └──────────────────────────────────────────────────────────────┘
 
 ┌──────────────────────────────────────────────────────────────┐
@@ -119,7 +119,7 @@ This is a **Retrieval-Augmented Generation (RAG) powered chatbot** that provides
 │                                                              │
 │  User Question                                               │
 │       ↓                                                      │
-│  Embed Question (768-dim vector)                            │
+│  Embed Question (3072-dim vector)                            │
 │       ↓                                                      │
 │  Similarity Search (FAISS retrieves top-4)                  │
 │       ↓                                                      │
@@ -144,18 +144,18 @@ This is a **Retrieval-Augmented Generation (RAG) powered chatbot** that provides
 - **Purpose**: Generate natural language responses based on retrieved context
 - **Configuration**: 
   - Temperature: 0.1 (factual, deterministic responses)
-  - Model: `gemini-2.5-flash` (fast, cost-effective)
+  - Model: `gemini-3.5-flash-lite` (fast, cost-effective)
 - **Why Gemini**: High quality, multimodal capabilities, cost-effective, reliable API
 
 #### 2. **Embeddings**
-- **Technology**: Google `text-embedding-004`
-- **Purpose**: Convert text into 768-dimensional vectors for semantic search
-- **Dimensions**: 768
+- **Technology**: Google `gemini-embedding-001`
+- **Purpose**: Convert text into 3072-dimensional vectors for semantic search
+- **Dimensions**: 3072
 - **Why this model**: State-of-the-art embeddings, excellent semantic understanding
 
 #### 3. **Vector Database**
 - **Technology**: FAISS (Facebook AI Similarity Search)
-- **Purpose**: Efficient similarity search over 716 document chunks
+- **Purpose**: Efficient similarity search over 858 document chunks
 - **Implementation**: `faiss-cpu` for CPU-based vector search
 - **Index Type**: Flat L2 index for precise similarity matching
 - **Why FAISS**: Fast, efficient, no external server required, perfect for offline use
@@ -250,7 +250,7 @@ Key Functions:
 ```
 
 **How it works**:
-1. Embeds user query using text-embedding-004
+1. Embeds user query using gemini-embedding-001
 2. Performs cosine similarity search in FAISS index
 3. Returns top 4 most similar chunks with metadata
 
@@ -271,8 +271,8 @@ Key Functions:
 **How it works**:
 1. Loads PDF using PyPDF/PyMuPDF
 2. Splits text into 1000-char chunks with 200 overlap
-3. Generates 768-dim embeddings for each chunk
-4. Stores in FAISS index (716 total chunks)
+3. Generates 3072-dim embeddings for each chunk
+4. Stores in FAISS index (858 total chunks)
 
 ### 4. **Configuration** (`src/rbi_nbfc_chatbot/config.py`)
 
@@ -284,7 +284,7 @@ Centralized configuration management:
 
 ```python
 Key Settings:
-- GEMINI_MODEL: "gemini-2.5-flash"
+- GEMINI_MODEL: "gemini-3.5-flash-lite"
 - RETRIEVAL_K: 4
 - CHUNK_SIZE: 1000
 - CHUNK_OVERLAP: 200
@@ -337,16 +337,16 @@ User types question in Streamlit web UI:
 
 **Step 2: Query Embedding**
 ```python
-# Question is converted to 768-dim vector
+# Question is converted to 3072-dim vector
 embedding = GoogleGenerativeAIEmbeddings.embed_query(
     "What is a Non-Banking Financial Company (NBFC)?"
 )
-# Result: [0.023, -0.145, 0.089, ..., 0.234] (768 dimensions)
+# Result: [0.023, -0.145, 0.089, ..., 0.234] (3072 dimensions)
 ```
 
 **Step 3: Vector Similarity Search**
 ```python
-# FAISS searches 716 chunks for top-4 most similar
+# FAISS searches 858 chunks for top-4 most similar
 retriever = create_retriever(k=4)
 docs = retriever.get_relevant_documents(question)
 
@@ -395,7 +395,7 @@ Provide a clear, accurate answer with specific references to the regulations.
 response = gemini.generate(
     prompt=prompt,
     temperature=0.1,  # Low for factual accuracy
-    model="gemini-2.5-flash"
+    model="gemini-3.5-flash-lite"
 )
 
 # Gemini generates grounded response:
@@ -435,11 +435,8 @@ Streamlit displays:
 
 ### Performance Characteristics
 
-- **Query Processing Time**: 2-5 seconds
-- **Embedding Generation**: ~0.5 seconds
-- **Vector Search**: ~0.1 seconds (FAISS is very fast)
-- **LLM Generation**: 1-4 seconds
-- **Total Latency**: 2-5 seconds end-to-end
+Latency and retrieval-quality numbers have not been formally measured yet; see the Evaluation section of the root `README.md`.
+
 
 ---
 
@@ -682,7 +679,7 @@ Ask a question to the chatbot.
     }
   ],
   "metadata": {
-    "model": "gemini-2.5-flash",
+    "model": "gemini-3.5-flash-lite",
     "retrieval_k": 4,
     "response_time_seconds": 2.34
   }
@@ -697,9 +694,9 @@ Check API health status.
 ```json
 {
   "status": "healthy",
-  "model": "gemini-2.5-flash",
+  "model": "gemini-3.5-flash-lite",
   "vector_store_loaded": true,
-  "document_count": 716
+  "document_count": 858
 }
 ```
 
@@ -715,8 +712,8 @@ GOOGLE_API_KEY=your_google_api_key_here
 
 # Optional
 LANGSMITH_API_KEY=your_langsmith_key
-GEMINI_MODEL=gemini-2.5-flash
-GOOGLE_EMBEDDING_MODEL=models/text-embedding-004
+GEMINI_MODEL=gemini-3.5-flash-lite
+GOOGLE_EMBEDDING_MODEL=models/gemini-embedding-001
 TEMPERATURE=0.1
 RETRIEVAL_K=4
 ```
@@ -725,7 +722,7 @@ RETRIEVAL_K=4
 
 | Parameter | Default | Description | Range |
 |-----------|---------|-------------|-------|
-| `GEMINI_MODEL` | `gemini-2.5-flash` | LLM model name | Any Gemini model |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | LLM model name | Any Gemini model |
 | `TEMPERATURE` | `0.1` | Response creativity | 0.0 - 1.0 |
 | `RETRIEVAL_K` | `4` | Number of chunks to retrieve | 1 - 10 |
 | `CHUNK_SIZE` | `1000` | Characters per chunk | 500 - 2000 |
@@ -880,10 +877,8 @@ CMD ["streamlit", "run", "app.py", "--server.port=8501"]
 
 | Metric | Value |
 |--------|-------|
-| **Total Documents** | 716 chunks |
-| **Embedding Dimensions** | 768 |
-| **Average Query Time** | 2-5 seconds |
-| **Retrieval Accuracy** | ~85% relevant |
+| **Total Documents** | 858 chunks |
+| **Embedding Dimensions** | 3072 |
 | **Memory Usage** | ~4GB |
 | **Index Load Time** | ~1 second |
 | **Vector Search Time** | <100ms |
@@ -899,7 +894,7 @@ CMD ["streamlit", "run", "app.py", "--server.port=8501"]
 | **API Key Error** | Add `GOOGLE_API_KEY` to `.env` file |
 | **FAISS Not Found** | Run `python -m src.rbi_nbfc_chatbot.utils.ingest` |
 | **Import Errors** | Run `pip install -r requirements.txt` |
-| **Model Error** | Check model name in `.env` (use `gemini-2.5-flash`) |
+| **Model Error** | Check model name in `.env` (use `gemini-3.5-flash-lite`) |
 | **Slow Responses** | Reduce `RETRIEVAL_K` or upgrade to faster model |
 | **Memory Error** | Close other applications or upgrade RAM |
 

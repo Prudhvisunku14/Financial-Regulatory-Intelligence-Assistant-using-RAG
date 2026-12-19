@@ -1,0 +1,9 @@
+{
+  "model": "models/gemini-embedding-001",
+  "task_type": "RETRIEVAL_DOCUMENT",
+  "dimension": 3072,
+  "pages": 330,
+  "chunks": 858,
+  "unique_texts": 858,
+  "text_fingerprint": "6658920a92098b1d077eb1fcbb775e5bf0051fdb20287b7f24c83d50a4e9dd94"
+}
