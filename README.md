@@ -60,10 +60,16 @@ NBFC regulation is spread across long, dense documents. The RBI Master Direction
 
 ### Interactive Architecture
 
-[View the full interactive RAG architecture](docs/rag_architecture.html) (five tabs: end-to-end flow, document ingestion, query-time retrieval, component map, deployment and evaluation).
-GitHub shows `.html` files as source, so to see it rendered either [open it through htmlpreview](https://htmlpreview.github.io/?https://github.com/Prudhvisunku14/Financial-Regulatory-Intelligence-Assistant-using-RAG/blob/main/docs/rag_architecture.html) or download the file and open it in a browser.
+**[Open the Interactive RAG Architecture (HTML)](https://htmlpreview.github.io/?https://github.com/Prudhvisunku14/Financial-Regulatory-Intelligence-Assistant-using-RAG/blob/main/docs/rag_architecture.html)**
 
-[Launch the deployed application](https://rbi-nbfc-regulatory-assistant.streamlit.app/)
+Explore the full five-tab architecture covering:
+- end-to-end RAG flow
+- document ingestion
+- query-time retrieval
+- component map
+- deployment and evaluation
+
+[View the HTML source in this repository](docs/rag_architecture.html) · [Launch the deployed Streamlit application](https://rbi-nbfc-regulatory-assistant.streamlit.app/)
 
 ### Pipeline at a glance
 
